@@ -190,6 +190,6 @@ export const CHAPTER_ONE_RECIPES: Recipe[] = [
       answerIndex: 0,
       explanation: "恭喜完成第一章！這正是賈府「一碟素菜配十隻雞」的極致奢華。"
     },
-    winSpeech: "我的佛祖！這哪裡是茄子，倒像是雞肉干！第一章「市井初鳴」圓滿達陣！"
+    winSpeech: "我的佛祖！這哪裡是茄子，倒像是雞肉干！"
   }
 ];

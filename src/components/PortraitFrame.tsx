@@ -26,10 +26,12 @@ export default function PortraitFrame({
       <div className="absolute inset-1.5 border border-dashed border-[#8c7a5b]/40 rounded-lg pointer-events-none" />
 
       {portrait.imageUrl ? (
-        <img
+        <motion.img
           src={portrait.imageUrl}
           alt={portrait.label}
           className="w-full h-full object-cover"
+          animate={{ y: [0, -4, 0] }}
+          transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
         />
       ) : (
         /* 佔位立繪（呼吸微動） */
