@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+body {
+  background-color: #f4ebd9;
+  color: #2c241b;
+  font-family: "Noto Serif TC", "PMingLiU", serif;
+}
+
+.paper-card {
+  background: linear-gradient(135deg, #fbf6ea 0%, #f1e4cb 100%);
+  border: 1px solid #d4c3a3;
+  box-shadow: 0 4px 12px rgba(44, 36, 27, 0.08);
+}
+
+.seal-red {
+  border: 2px solid #b9382c;
+  color: #b9382c;
+  transform: rotate(-8deg);
+}
+
+.seal-yellow {
+  border: 2px solid #a87924;
+  color: #a87924;
+  transform: rotate(-4deg);
+}
+
+.seal-gray {
+  border: 2px solid #6b655d;
+  color: #6b655d;
+  transform: rotate(6deg);
+}
