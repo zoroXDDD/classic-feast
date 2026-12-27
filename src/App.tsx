@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ScrollText, Utensils, Coins, Award, HelpCircle,
-  CheckCircle2, RotateCcw, BookOpen, Volume2, VolumeX
+  CheckCircle2, RotateCcw, BookOpen, Volume2, VolumeX,
+  Star
 } from "lucide-react";
 import {
   CHAPTER_ONE_RECIPES,
@@ -11,6 +12,7 @@ import {
   ALL_COOKS,
   type Recipe
 } from "./data/recipes";
+import { SHOP_UPGRADES, getShopRank, type ShopUpgrade } from "./data/upgrades";
 import { INTRO_SLIDES } from "./data/intro";
 import {
   playClickSound,
@@ -59,6 +61,8 @@ export default function App() {
   const [storyResult, setStoryResult] = useState<string | null>(null);
   const [failLog, setFailLog] = useState<string[]>([]);
   const [hintRevealed, setHintRevealed] = useState<string | null>(null);
+  // 記錄目前被點擊或懸停展開的白話批註索引（null 代表全部收合）
+  const [activeClueIdx, setActiveClueIdx] = useState<number | null>(null);
   const [shakeKey, setShakeKey] = useState(0);
   const [showReveal, setShowReveal] = useState(false);
 
@@ -67,6 +71,34 @@ export default function App() {
   const playSfx = (fn: () => void) => {
     if (soundEnabled) fn();
   };
+
+  // 商店升級系統
+  const [ownedUpgrades, setOwnedUpgrades] = useState<string[]>([]);
+  const [showShop, setShowShop] = useState(false);
+
+  const hasUpgrade = (id: ShopUpgrade["id"]) => ownedUpgrades.includes(id);
+
+  const buyUpgrade = (item: ShopUpgrade) => {
+    if (hasUpgrade(item.id)) return;
+    if (fame < item.minFame) {
+      playSfx(playFailSound);
+      alert(`名聲不足（需要 ${item.minFame} 名聲）！`);
+      return;
+    }
+    if (coins < item.cost) {
+      playSfx(playFailSound);
+      alert(`銅錢不足（需要 ${item.cost} 銅錢）！`);
+      return;
+    }
+    playSfx(playSuccessSound);
+    setCoins((c) => c - item.cost);
+    setOwnedUpgrades((prev) => [...prev, item.id]);
+  };
+
+  //狀態變更時自動捲動回頁面最上方
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [recipeIndex, phase]);
 
   // 背景音樂控制
   const [bgmPlaying, setBgmPlaying] = useState(false); // 記得加上這行狀態
@@ -207,14 +239,15 @@ export default function App() {
   };
 
   const buyHint = () => {
-    if (coins < 20) {
+    const hintCost = hasUpgrade("woodblock") ? 10 : 20;
+    if (coins < hintCost) {
       playSfx(playFailSound);
-      alert("銅錢不夠啦（需要 20 銅錢）！");
+      alert(`銅錢不夠啦（需要 ${hintCost} 銅錢）！`);
       return;
     }
     playSfx(playClickSound);
     const missing = recipe.requiredIngredients.find((ing) => !selectedIngredients.includes(ing));
-    setCoins((c) => c - 20);
+    setCoins((c) => c - hintCost);
     if (missing) {
       setHintRevealed(`陳瞎子輕敲醒木：「小掌櫃，這道菜可少不了【${missing}】呀！」`);
     } else if (selectedPrep !== recipe.requiredPrep) {
@@ -226,7 +259,8 @@ export default function App() {
 
   const handleStoryAnswer = (idx: number) => {
     const isCorrect = idx === recipe.storyQuestion.answerIndex;
-    const rewardCoins = isCorrect ? recipe.price * 2 : recipe.price;
+    const baseCoins = isCorrect ? recipe.price * 2 : recipe.price;
+    const rewardCoins = hasUpgrade("stove") ? Math.round(baseCoins * 1.3) : baseCoins;
     const rewardFame = isCorrect ? recipe.fameReward * 2 : recipe.fameReward;
 
     if (isCorrect) {
@@ -246,6 +280,7 @@ export default function App() {
 
   const nextRecipe = () => {
     playSfx(playClickSound);
+    setActiveClueIdx(null); //避免切換到下一道菜時浮窗還開著
     if (recipeIndex + 1 < CHAPTER_ONE_RECIPES.length) {
       setRecipeIndex((i) => i + 1);
       setSelectedIngredients([]);
@@ -274,6 +309,10 @@ export default function App() {
             <span className="flex items-center gap-2 text-amber-700"><Coins /> 總銅錢：{coins}</span>
             <span className="flex items-center gap-2 text-[#8c2d19]"><Award /> 總名聲：{fame}</span>
           </div>
+          <div className="flex justify-center gap-8 text-xl font-semibold">
+            <span className="flex items-center gap-2 text-[#8c2d19]"><Star /> 稱號：{getShopRank(fame)}</span>
+          </div>
+
           <button
             onClick={() => window.location.reload()}
             className="px-6 py-3 bg-[#8c2d19] text-white rounded-lg hover:bg-[#6e2212] transition"
@@ -369,6 +408,18 @@ export default function App() {
     <div className="min-h-screen p-4 md:p-8 max-w-5xl mx-auto space-y-6">
       {/* 頂部狀態欄 */}
       <header className="paper-card p-4 rounded-xl flex flex-wrap items-center justify-between gap-4">
+        <span className="text-xs px-2.5 py-1 rounded-full bg-[#2c241b] text-[#f4ebd9]">
+          {hasUpgrade("signboard") ? "🏮 市井名肆" : getShopRank(fame)}
+        </span>
+        <button
+          onClick={() => {
+            playSfx(playClickSound);
+            setShowShop(true);
+          }}
+          className="px-3 py-1.5 text-xs rounded-lg bg-[#8c2d19] text-white hover:bg-[#6e2212] transition"
+        >
+          食肆升級 ({ownedUpgrades.length}/{SHOP_UPGRADES.length})
+        </button>
         <div>
           <h1 className="text-2xl font-bold text-[#8c2d19]">百味典籍：名著食肆</h1>
           <p className="text-sm text-[#6b5a45]">
@@ -424,25 +475,71 @@ export default function App() {
           {recipe.npcName}：「{recipe.npcIntro}」
         </p>
 
-        <div className="p-4 bg-[#f8f1e1] border-l-4 border-[#b9382c] text-lg leading-relaxed">
+        <div
+          className="p-4 bg-[#f8f1e1] border-l-4 border-[#b9382c] text-lg leading-relaxed"
+          onClick={() => setActiveClueIdx(null)} // 點擊線索區空白處即可關閉浮窗
+        >
           「
           {recipe.clues.map((seg, idx) =>
             seg.hint ? (
-              <span key={idx} className="relative group inline-block cursor-help">
-                <span className="border-b-2 border-dotted border-[#b9382c] text-[#8c2d19] font-semibold">
+              <span
+                key={idx}
+                className="relative inline-block"
+                onMouseEnter={() => setActiveClueIdx(idx)}
+                onMouseLeave={() => setActiveClueIdx((cur) => (cur === idx ? null : cur))}
+              >
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation(); // 避免觸發外層 div 的關閉事件
+                    playSfx(playClickSound);
+                    setActiveClueIdx((cur) => (cur === idx ? null : idx));
+                  }}
+                  className="border-b-2 border-dotted border-[#b9382c] text-[#8c2d19] font-semibold cursor-pointer hover:bg-[#b9382c]/10 rounded-xs px-0.5 transition"
+                >
                   {seg.text}
-                </span>
-                <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 p-2 bg-[#2c241b] text-[#f4ebd9] text-xs rounded shadow-lg opacity-0 group-hover:opacity-100 transition z-20">
-                  {seg.hint}
-                </span>
+                </button>
+
+                {/* 電腦版：浮在紅字正上方 */}
+                {activeClueIdx === idx && (
+                  <span
+                    onClick={(e) => e.stopPropagation()}
+                    className="hidden sm:block absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-60 p-2.5 bg-[#2c241b] text-[#f4ebd9] text-xs leading-normal rounded-lg shadow-lg z-30"
+                  >
+                    {seg.hint}
+                  </span>
+                )}
               </span>
             ) : (
               <span key={idx}>{seg.text}</span>
             )
           )}
           」
+
+          {/* 手機版專屬：直接在線索下方展開批註卡片，100% 不會超出螢幕被裁切 */}
+          {activeClueIdx !== null && recipe.clues[activeClueIdx]?.hint && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="sm:hidden mt-3 p-3 bg-[#2c241b] text-[#f4ebd9] text-xs leading-relaxed rounded-lg shadow flex items-start justify-between gap-3"
+            >
+              <span>
+                <strong className="text-amber-300 mr-1">
+                  【{recipe.clues[activeClueIdx].text}】
+                </strong>
+                {recipe.clues[activeClueIdx].hint}
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveClueIdx(null)}
+                className="shrink-0 text-amber-200 underline text-[11px]"
+              >
+                關閉
+              </button>
+            </div>
+          )}
+
           <div className="text-xs text-[#8a7962] mt-2">
-            （本菜色需 {recipe.requiredIngredients.length} 種食材）
+            （提示：滑鼠移至或點擊紅線字詞可看白話批註；本菜色需 {recipe.requiredIngredients.length} 種食材）
           </div>
         </div>
 
@@ -471,11 +568,23 @@ export default function App() {
             className="grid md:grid-cols-3 gap-4"
           >
             {/* 左欄：食材 */}
-            <div className="paper-card p-5 rounded-xl space-y-3 md:col-span-2">
-              <h3 className="font-bold flex items-center gap-2 border-b border-[#d4c3a3] pb-2">
-                <Utensils className="w-4 h-4 text-[#8c2d19]" /> 1. 挑選食材（已選 {selectedIngredients.length} / {recipe.requiredIngredients.length}）
-              </h3>
-              <div className="flex flex-wrap gap-2">
+            <div className="paper-card p-4 sm:p-5 rounded-xl space-y-3 md:col-span-2">
+              <div className="flex items-center justify-between border-b border-[#d4c3a3] pb-2">
+                <h3 className="font-bold flex items-center gap-2 text-sm sm:text-base">
+                  <Utensils className="w-4 h-4 text-[#8c2d19]" /> 1. 挑選食材
+                </h3>
+                <span
+                  className={`text-xs font-bold px-2 py-0.5 rounded-full ${selectedIngredients.length === recipe.requiredIngredients.length
+                    ? "bg-[#b9382c]/15 text-[#8c2d19]"
+                    : "bg-[#e6d5b8] text-[#5c4d3c]"
+                    }`}
+                >
+                  已選 {selectedIngredients.length} / {recipe.requiredIngredients.length}
+                </span>
+              </div>
+
+              {/* 手機版 3 欄整齊網格，平板與電腦版自動彈性排列 */}
+              <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2">
                 {ALL_INGREDIENTS.map((ing) => {
                   const isSelected = selectedIngredients.includes(ing);
                   const stamp = evaluation?.ingredientStamps[ing];
@@ -484,9 +593,9 @@ export default function App() {
                       key={ing}
                       whileTap={{ scale: 0.94 }}
                       onClick={() => toggleIngredient(ing)}
-                      className={`relative px-3 py-2 rounded-lg border text-sm transition ${isSelected
-                        ? "bg-[#8c2d19] text-white border-[#8c2d19]"
-                        : "bg-white/60 hover:bg-white border-[#cbb897]"
+                      className={`relative px-2 sm:px-3 py-2.5 sm:py-2 rounded-lg border text-xs sm:text-sm font-medium leading-tight text-center transition ${isSelected
+                        ? "bg-[#8c2d19] text-white border-[#8c2d19] shadow-sm"
+                        : "bg-white/70 hover:bg-white border-[#cbb897] text-[#2c241b]"
                         }`}
                     >
                       {ing}
@@ -496,7 +605,7 @@ export default function App() {
                           variants={stampVariants}
                           initial="hidden"
                           animate="visible"
-                          className="seal-red absolute -top-2 -right-2 bg-[#fbf6ea] text-[10px] font-bold px-1 rounded shadow-sm"
+                          className="seal-red absolute -top-2 -right-1.5 bg-[#fbf6ea] text-[10px] font-bold px-1 rounded shadow-sm"
                         >
                           ✓
                         </motion.span>
@@ -507,7 +616,7 @@ export default function App() {
                           variants={stampVariants}
                           initial="hidden"
                           animate="visible"
-                          className="seal-gray absolute -top-2 -right-2 bg-[#fbf6ea] text-[10px] font-bold px-1 rounded shadow-sm"
+                          className="seal-gray absolute -top-2 -right-1.5 bg-[#fbf6ea] text-[10px] font-bold px-1 rounded shadow-sm"
                         >
                           ✕
                         </motion.span>
@@ -518,10 +627,38 @@ export default function App() {
               </div>
             </div>
 
-            {/* 右欄：刀工與火候 */}
-            <div className="paper-card p-5 rounded-xl space-y-5">
+            {/* 右欄：刀工與火候 ＋ 已選備菜籃 */}
+            <div className="paper-card p-4 sm:p-5 rounded-xl space-y-5">
+              {/* 新增：已選備菜籃（讓手機滑到下方時不用一直往回捲） */}
+              <div className="p-3 rounded-lg bg-[#f8f1e1] border border-[#d4c3a3] space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-[#6b5a45]">
+                  <span>🧺 已選備菜籃（點擊可移除）</span>
+                  <span>
+                    {selectedIngredients.length}/{recipe.requiredIngredients.length}
+                  </span>
+                </div>
+                {selectedIngredients.length === 0 ? (
+                  <p className="text-xs text-[#8a7962] italic">尚未挑選任何食材</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedIngredients.map((ing) => (
+                      <button
+                        key={ing}
+                        type="button"
+                        onClick={() => toggleIngredient(ing)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#8c2d19] text-white text-xs hover:bg-[#6e2212] transition"
+                        title="點擊移除"
+                      >
+                        <span>{ing}</span>
+                        <span className="opacity-75 text-[10px]">✕</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="space-y-2">
-                <h3 className="font-bold border-b border-[#d4c3a3] pb-2 flex items-center justify-between">
+                <h3 className="font-bold text-sm sm:text-base border-b border-[#d4c3a3] pb-2 flex items-center justify-between">
                   <span>2. 刀工／前處理</span>
                   {evaluation?.prepStamp === "red" && (
                     <motion.span
@@ -546,13 +683,13 @@ export default function App() {
                     </motion.span>
                   )}
                 </h3>
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
                   {ALL_PREPS.map((prep) => (
                     <motion.button
                       key={prep}
                       whileTap={{ scale: 0.94 }}
                       onClick={() => handleSelectPrep(prep)}
-                      className={`px-3 py-1.5 rounded border text-sm transition ${selectedPrep === prep
+                      className={`px-3 py-2 sm:py-1.5 rounded border text-xs sm:text-sm transition ${selectedPrep === prep
                         ? "bg-[#2c241b] text-white border-[#2c241b]"
                         : "bg-white/60 hover:bg-white border-[#cbb897]"
                         }`}
@@ -564,7 +701,7 @@ export default function App() {
               </div>
 
               <div className="space-y-2">
-                <h3 className="font-bold border-b border-[#d4c3a3] pb-2 flex items-center justify-between">
+                <h3 className="font-bold text-sm sm:text-base border-b border-[#d4c3a3] pb-2 flex items-center justify-between">
                   <span>3. 火候／器皿</span>
                   {evaluation?.cookStamp === "red" && (
                     <motion.span
@@ -589,13 +726,13 @@ export default function App() {
                     </motion.span>
                   )}
                 </h3>
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
                   {ALL_COOKS.map((cook) => (
                     <motion.button
                       key={cook}
                       whileTap={{ scale: 0.94 }}
                       onClick={() => handleSelectCook(cook)}
-                      className={`px-3 py-1.5 rounded border text-sm transition ${selectedCook === cook
+                      className={`px-3 py-2 sm:py-1.5 rounded border text-xs sm:text-sm transition ${selectedCook === cook
                         ? "bg-[#2c241b] text-white border-[#2c241b]"
                         : "bg-white/60 hover:bg-white border-[#cbb897]"
                         }`}
@@ -707,6 +844,82 @@ export default function App() {
           </ul>
         </footer>
       )}
+      <AnimatePresence>
+        {showShop && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#2c241b]/70 backdrop-blur-sm p-4"
+            onClick={() => setShowShop(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.92, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.92, y: 20 }}
+              onClick={(e) => e.stopPropagation()}
+              className="paper-card max-w-md w-full p-6 rounded-2xl space-y-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-[#d4c3a3] pb-3">
+                <div>
+                  <h3 className="text-lg font-bold text-[#8c2d19]">食肆修繕帳房</h3>
+                  <p className="text-xs text-[#6b5a45]">
+                    目前擁有：{coins} 銅錢 ｜ {fame} 名聲
+                  </p>
+                </div>
+                <button
+                  onClick={() => setShowShop(false)}
+                  className="text-sm text-[#6b5a45] hover:text-[#2c241b]"
+                >
+                  關閉 ✕
+                </button>
+              </div>
+
+              <div className="space-y-2.5 max-h-[60vh] overflow-y-auto pr-1">
+                {SHOP_UPGRADES.map((item) => {
+                  const owned = hasUpgrade(item.id);
+                  const canAfford = coins >= item.cost && fame >= item.minFame;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${owned
+                          ? "bg-[#e8f0e4] border-[#8aa37c]"
+                          : "bg-[#f8f1e1] border-[#d4c3a3]"
+                        }`}
+                    >
+                      <div className="space-y-0.5">
+                        <div className="font-bold text-sm flex items-center gap-1.5">
+                          <span>{item.icon}</span>
+                          <span>{item.name}</span>
+                        </div>
+                        <p className="text-xs text-[#6b5a45]">{item.desc}</p>
+                        {!owned && item.minFame > 0 && (
+                          <p className="text-[11px] text-[#8c2d19]">
+                            需要名聲 ≥ {item.minFame}
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        disabled={owned || !canAfford}
+                        onClick={() => buyUpgrade(item)}
+                        className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition ${owned
+                            ? "bg-[#6b8a5b] text-white cursor-default"
+                            : canAfford
+                              ? "bg-[#b9382c] hover:bg-[#962c22] text-white"
+                              : "bg-[#d4c3a3] text-[#6b5a45] cursor-not-allowed"
+                          }`}
+                      >
+                        {owned ? "已購置" : `${item.cost} 銅錢`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {showReveal && (
           <DishRevealOverlay
