@@ -6,12 +6,10 @@ import {
   Star
 } from "lucide-react";
 import {
-  CHAPTER_ONE_RECIPES,
-  ALL_INGREDIENTS,
-  ALL_PREPS,
-  ALL_COOKS,
   type Recipe
 } from "./data/recipes";
+import { CHAPTER_ONE_INGREDIENTS, CHAPTER_ONE_COOKS, CHAPTER_ONE_PREPS, CHAPTER_ONE_RECIPES, CHAPTER_ONE_TITLE, CHAPTER_ONE_FINISH_DESP } from "./data/chapter1";
+import { CHAPTER_TWO_INGREDIENTS, CHAPTER_TWO_COOKS, CHAPTER_TWO_PREPS, CHAPTER_TWO_RECIPES, CHAPTER_TWO_TITLE, CHAPTER_TWO_FINISH_DESP } from "./data/chapter2";
 import { SHOP_UPGRADES, getShopRank, type ShopUpgrade } from "./data/upgrades";
 import { INTRO_SLIDES } from "./data/intro";
 import { DARK_DISHES, detectDarkDish } from "./data/compendium";
@@ -28,6 +26,8 @@ import DishRevealOverlay from "./components/DishRevealOverlay";
 const SAVE_KEY = "classic_feast_save_v1";
 
 interface SaveData {
+  currentChapter: 1 | 2;
+  chapter1Cleared: boolean;
   recipeIndex: number;
   coins: number;
   fame: number;
@@ -46,6 +46,7 @@ function loadSave(): Partial<SaveData> {
     return {};
   }
 }
+
 
 
 type StampStatus = "red" | "yellow" | "gray" | null;
@@ -103,8 +104,31 @@ export default function App() {
   const [activeClueIdx, setActiveClueIdx] = useState<number | null>(null);
   const [shakeKey, setShakeKey] = useState(0);
   const [showReveal, setShowReveal] = useState(false);
+  const [currentChapter, setCurrentChapter] = useState<1 | 2>(saved.currentChapter ?? 1);
+  const [chapter1Cleared, setChapter1Cleared] = useState<boolean>(saved.chapter1Cleared ?? false);
 
-  const recipe: Recipe = CHAPTER_ONE_RECIPES[recipeIndex];
+  // 解鎖條件：通關第一章，或名聲達到 120
+  const CHAPTER_2_FAME_REQ = 120;
+  const isChapter2Unlocked = chapter1Cleared || fame >= CHAPTER_2_FAME_REQ;
+
+  // 根據當前章節，動態決定目前的食譜清單與當前關卡
+  const activeRecipes = currentChapter === 1 ? CHAPTER_ONE_RECIPES : CHAPTER_TWO_RECIPES;
+  const recipe = activeRecipes[recipeIndex] ?? activeRecipes[0];
+  // 如果在第 1 章，只顯示第 1 章的食材；進入第 2 章，就自動合併第 1 + 2 章（難度自然提升！）
+  const availableIngredients =
+    currentChapter >= 2
+      ? [...CHAPTER_ONE_INGREDIENTS, ...CHAPTER_TWO_INGREDIENTS]
+      : CHAPTER_ONE_INGREDIENTS;
+
+  const availablePreps =
+    currentChapter >= 2
+      ? [...CHAPTER_ONE_PREPS, ...CHAPTER_TWO_PREPS]
+      : CHAPTER_ONE_PREPS;
+
+  const availableCooks =
+    currentChapter >= 2
+      ? [...CHAPTER_ONE_COOKS, ...CHAPTER_TWO_COOKS]
+      : CHAPTER_ONE_COOKS;
 
   const playSfx = (fn: () => void) => {
     if (soundEnabled) fn();
@@ -134,15 +158,53 @@ export default function App() {
 
   // 當遊戲狀態變更時自動存檔
   useEffect(() => {
-    const data: SaveData = { recipeIndex, coins, fame, ownedUpgrades, phase, unlockedRecipes, unlockedDarkDishes };
-    console.log("正在存檔:", data); // 測試用，確認每次操作都有印出來
+    const data: SaveData = {
+      currentChapter,
+      chapter1Cleared,
+      recipeIndex,
+      coins,
+      fame,
+      ownedUpgrades,
+      phase,
+      unlockedRecipes,
+      unlockedDarkDishes,
+    };
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
-    } catch (err) {
-      // 忽略無痕模式或空間已滿的寫入錯誤
-      console.error("存檔失敗:", err);
+    } catch {
+      // 忽略儲存限制錯誤
     }
-  }, [recipeIndex, coins, fame, ownedUpgrades, phase]);
+  }, [
+    currentChapter,
+    chapter1Cleared,
+    recipeIndex,
+    coins,
+    fame,
+    ownedUpgrades,
+    phase,
+    unlockedRecipes,
+    unlockedDarkDishes,
+  ]);
+
+  const switchChapter = (target: 1 | 2) => {
+    if (target === currentChapter) return;
+    if (target === 2 && !isChapter2Unlocked) {
+      playSfx(playFailSound);
+      alert(`尚未解鎖第二章！請先通關第一章，或累積名聲至 ${CHAPTER_2_FAME_REQ}。`);
+      return;
+    }
+    playSfx(playClickSound);
+    setCurrentChapter(target);
+    setRecipeIndex(0);
+    setSelectedIngredients([]);
+    setSelectedPrep("");
+    setSelectedCook("");
+    setEvaluation(null);
+    setStoryResult(null);
+    setHintRevealed(null);
+    setActiveClueIdx(null);
+    setPhase("cooking");
+  };
 
   // 清除存檔並重置遊戲
   const handleResetGame = () => {
@@ -168,6 +230,8 @@ export default function App() {
     setUnlockedRecipes([]);
     setUnlockedDarkDishes([]);
     setFailLog([]);
+    setCurrentChapter(1);
+    setChapter1Cleared(false);
   };
 
   //狀態變更時自動捲動回頁面最上方
@@ -370,15 +434,16 @@ export default function App() {
     setFame((f) => f + rewardFame);
     setStoryResult(
       isCorrect
-        ? `🎉 答對了！${recipe.storyQuestion.explanation}（雙倍賞銀 +${rewardCoins}、名聲 +${rewardFame}）`
-        : `可惜差一點～${recipe.storyQuestion.explanation}（獲得賞銀 +${rewardCoins}、名聲 +${rewardFame}）`
+        ? `${recipe.storyQuestion.correctFeedback}（雙倍賞銀 +${rewardCoins}、名聲 +${rewardFame}）`
+        : `${recipe.storyQuestion.wrongFeedback}（獲得賞銀 +${rewardCoins}、名聲 +${rewardFame}）`
     );
   };
 
   const nextRecipe = () => {
     playSfx(playClickSound);
-    setActiveClueIdx(null); //避免切換到下一道菜時浮窗還開著
-    if (recipeIndex + 1 < CHAPTER_ONE_RECIPES.length) {
+    setActiveClueIdx(null);
+
+    if (recipeIndex + 1 < activeRecipes.length) {
       setRecipeIndex((i) => i + 1);
       setSelectedIngredients([]);
       setSelectedPrep("");
@@ -388,6 +453,9 @@ export default function App() {
       setStoryResult(null);
       setHintRevealed(null);
     } else {
+      if (currentChapter === 1) {
+        setChapter1Cleared(true);
+      }
       setPhase("clear");
     }
   };
@@ -400,8 +468,8 @@ export default function App() {
           animate={{ scale: 1, opacity: 1 }}
           className="paper-card max-w-xl w-full p-8 rounded-xl text-center space-y-6"
         >
-          <h1 className="text-3xl font-bold text-[#8c2d19]">第一章「市井初鳴」圓滿通關！</h1>
-          <p className="text-lg">你已成功還原《水滸傳》、《射鵰英雄傳》、《西遊記》、《紅樓夢》共 5 道經典名菜！</p>
+          <h1 className="text-3xl font-bold text-[#8c2d19]">{currentChapter === 1 ? CHAPTER_ONE_TITLE : CHAPTER_TWO_TITLE} 圓滿通關</h1>
+          <p className="text-lg">{currentChapter === 1 ? CHAPTER_ONE_FINISH_DESP : CHAPTER_TWO_FINISH_DESP}</p>
           <div className="flex justify-center gap-8 text-xl font-semibold">
             <span className="flex items-center gap-2 text-amber-700"><Coins /> 總銅錢：{coins}</span>
             <span className="flex items-center gap-2 text-[#8c2d19]"><Award /> 總名聲：{fame}</span>
@@ -409,13 +477,14 @@ export default function App() {
           <div className="flex justify-center gap-8 text-xl font-semibold">
             <span className="flex items-center gap-2 text-[#8c2d19]"><Star /> 稱號：{getShopRank(fame)}</span>
           </div>
-
-          <button
-            onClick={() => window.location.reload()}
-            className="px-6 py-3 bg-[#8c2d19] text-white rounded-lg hover:bg-[#6e2212] transition"
-          >
-            重新體驗第一章
-          </button>
+          {currentChapter === 1 && (
+            <button
+              onClick={() => switchChapter(2)}
+              className="px-6 py-3 bg-[#b9382c] hover:bg-[#962c22] text-white font-bold rounded-xl shadow transition"
+            >
+              前往第二章・名著雅集 →
+            </button>
+          )}
         </motion.div>
       </div>
     );
@@ -532,6 +601,40 @@ export default function App() {
           <p className="text-sm text-[#6b5a45]">
             第一章・進度 {recipeIndex + 1} / {CHAPTER_ONE_RECIPES.length}
           </p>
+
+
+          <div className="max-w-5xl mx-auto px-4 pt-3 flex items-center gap-2">
+            <button
+              onClick={() => switchChapter(1)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${currentChapter === 1
+                ? "bg-[#8c2d19] text-white shadow-sm"
+                : "bg-[#e6d5b8] text-[#5c4d3c] hover:bg-[#d8c39e]"
+                }`}
+            >
+              第一章・市井煙火
+            </button>
+
+            <button
+              onClick={() => switchChapter(2)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition ${currentChapter === 2
+                ? "bg-[#8c2d19] text-white shadow-sm"
+                : isChapter2Unlocked
+                  ? "bg-[#e6d5b8] text-[#5c4d3c] hover:bg-[#d8c39e]"
+                  : "bg-[#ded5c5] text-[#8a7962] cursor-not-allowed"
+                }`}
+            >
+              <span>{isChapter2Unlocked ? "🔓" : "🔒"}</span>
+              <span>第二章・名著雅集</span>
+              {!isChapter2Unlocked && (
+                <span className="text-[10px] opacity-80">
+                  （需名聲 {CHAPTER_2_FAME_REQ}）
+                </span>
+              )}
+            </button>
+          </div>
+
+
+
         </div>
         <div className="flex items-center gap-5 font-bold">
           <div className="flex items-center gap-1.5 text-amber-800">
@@ -699,7 +802,7 @@ export default function App() {
 
               {/* 手機版 3 欄整齊網格，平板與電腦版自動彈性排列 */}
               <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2">
-                {ALL_INGREDIENTS.map((ing) => {
+                {availableIngredients.map((ing) => {
                   const isSelected = selectedIngredients.includes(ing);
                   const stamp = evaluation?.ingredientStamps[ing];
                   return (
@@ -798,7 +901,7 @@ export default function App() {
                   )}
                 </h3>
                 <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-                  {ALL_PREPS.map((prep) => (
+                  {availablePreps.map((prep) => (
                     <motion.button
                       key={prep}
                       whileTap={{ scale: 0.94 }}
@@ -841,7 +944,7 @@ export default function App() {
                   )}
                 </h3>
                 <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-                  {ALL_COOKS.map((cook) => (
+                  {availableCooks.map((cook) => (
                     <motion.button
                       key={cook}
                       whileTap={{ scale: 0.94 }}
@@ -1081,8 +1184,8 @@ export default function App() {
                     setCompendiumTab("good");
                   }}
                   className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${compendiumTab === "good"
-                      ? "bg-[#8c2d19] text-white"
-                      : "bg-[#e6d5b8] text-[#5c4d3c]"
+                    ? "bg-[#8c2d19] text-white"
+                    : "bg-[#e6d5b8] text-[#5c4d3c]"
                     }`}
                 >
                   正統名菜 ({unlockedRecipes.length}/{CHAPTER_ONE_RECIPES.length})
@@ -1093,8 +1196,8 @@ export default function App() {
                     setCompendiumTab("dark");
                   }}
                   className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${compendiumTab === "dark"
-                      ? "bg-[#2c241b] text-[#f4ebd9]"
-                      : "bg-[#e6d5b8] text-[#5c4d3c]"
+                    ? "bg-[#2c241b] text-[#f4ebd9]"
+                    : "bg-[#e6d5b8] text-[#5c4d3c]"
                     }`}
                 >
                   黑暗料理 ({unlockedDarkDishes.length}/{DARK_DISHES.length})
@@ -1110,8 +1213,8 @@ export default function App() {
                       <div
                         key={r.title}
                         className={`p-3 rounded-xl border ${unlocked
-                            ? "bg-[#f8f1e1] border-[#d4a64a]"
-                            : "bg-[#ebe4d6] border-[#d4c3a3] opacity-70"
+                          ? "bg-[#f8f1e1] border-[#d4a64a]"
+                          : "bg-[#ebe4d6] border-[#d4c3a3] opacity-70"
                           }`}
                       >
                         <div className="font-bold text-sm text-[#8c2d19]">
@@ -1129,8 +1232,8 @@ export default function App() {
                       <div
                         key={d.id}
                         className={`p-3 rounded-xl border ${unlocked
-                            ? "bg-[#efe6df] border-[#7a5a52]"
-                            : "bg-[#ebe4d6] border-[#d4c3a3] opacity-70"
+                          ? "bg-[#efe6df] border-[#7a5a52]"
+                          : "bg-[#ebe4d6] border-[#d4c3a3] opacity-70"
                           }`}
                       >
                         <div className="font-bold text-sm flex items-center gap-1.5 text-[#2c241b]">
