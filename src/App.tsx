@@ -24,6 +24,26 @@ import {
 import PortraitFrame from "./components/PortraitFrame";
 import DishRevealOverlay from "./components/DishRevealOverlay";
 
+const SAVE_KEY = "classic_feast_save_v1";
+
+interface SaveData {
+  recipeIndex: number;
+  coins: number;
+  fame: number;
+  ownedUpgrades: string[];
+  phase: "intro" | "cooking" | "story" | "clear";
+}
+
+function loadSave(): Partial<SaveData> {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    console.log("讀取存檔:", raw); // 測試用，確認每次操作都有印出來
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
 
 type StampStatus = "red" | "yellow" | "gray" | null;
 
@@ -48,15 +68,22 @@ const stampVariants = {
 };
 
 export default function App() {
-  const [recipeIndex, setRecipeIndex] = useState(0);
-  const [coins, setCoins] = useState(100);
-  const [fame, setFame] = useState(0);
+  // 只在元件首次掛載時讀取一次存檔
+  const [saved] = useState<Partial<SaveData>>(() => loadSave());
+  const [recipeIndex, setRecipeIndex] = useState<number>(saved.recipeIndex ?? 0);
+  const [coins, setCoins] = useState<number>(saved.coins ?? 100);
+  const [fame, setFame] = useState<number>(saved.fame ?? 0);
+  const [ownedUpgrades, setOwnedUpgrades] = useState<string[]>(saved.ownedUpgrades ?? []);
+  const [phase, setPhase] = useState<"intro" | "cooking" | "story" | "clear">(
+    // 如果存檔停在說書畫面，重開時回到該關的做菜畫面，避免缺乏作答狀態
+    saved.phase === "story" ? "cooking" : (saved.phase ?? "intro")
+  );
+
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [selectedIngredients, setSelectedIngredients] = useState<string[]>([]);
   const [selectedPrep, setSelectedPrep] = useState<string>("");
   const [selectedCook, setSelectedCook] = useState<string>("");
   const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null);
-  const [phase, setPhase] = useState<"intro" | "cooking" | "story" | "clear">("intro");
   const [introStep, setIntroStep] = useState(0);
   const [storyResult, setStoryResult] = useState<string | null>(null);
   const [failLog, setFailLog] = useState<string[]>([]);
@@ -73,7 +100,6 @@ export default function App() {
   };
 
   // 商店升級系統
-  const [ownedUpgrades, setOwnedUpgrades] = useState<string[]>([]);
   const [showShop, setShowShop] = useState(false);
 
   const hasUpgrade = (id: ShopUpgrade["id"]) => ownedUpgrades.includes(id);
@@ -93,6 +119,41 @@ export default function App() {
     playSfx(playSuccessSound);
     setCoins((c) => c - item.cost);
     setOwnedUpgrades((prev) => [...prev, item.id]);
+  };
+
+  // 當遊戲狀態變更時自動存檔
+  useEffect(() => {
+    const data: SaveData = { recipeIndex, coins, fame, ownedUpgrades, phase };
+    console.log("正在存檔:", data); // 測試用，確認每次操作都有印出來
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    } catch(err) {
+      // 忽略無痕模式或空間已滿的寫入錯誤
+      console.error("存檔失敗:", err);
+    }
+  }, [recipeIndex, coins, fame, ownedUpgrades, phase]);
+
+  // 清除存檔並重置遊戲
+  const handleResetGame = () => {
+    if (!window.confirm("確定要清除目前存檔，從序章重新開始嗎？")) return;
+    playSfx(playClickSound);
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch {
+      // 忽略
+    }
+    setRecipeIndex(0);
+    setCoins(100);
+    setFame(0);
+    setOwnedUpgrades([]);
+    setSelectedIngredients([]);
+    setSelectedPrep("");
+    setSelectedCook("");
+    setEvaluation(null);
+    setStoryResult(null);
+    setHintRevealed(null);
+    setIntroStep(0);
+    setPhase("intro");
   };
 
   //狀態變更時自動捲動回頁面最上方
@@ -444,9 +505,16 @@ export default function App() {
             onClick={toggleBgm}
             className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#e6d5b8] hover:bg-[#d8c39e] transition"
           >
-            {bgmPlaying ? "🎵 BGM：開" : "🔇 BGM：關"}
+            {bgmPlaying ? "🎵 BGM" : "🔇 BGM"}
           </button>
         </div>
+        <button
+          onClick={handleResetGame}
+          className="px-2.5 py-1.5 text-xs rounded-lg bg-[#e6d5b8] hover:bg-[#d8c39e] text-[#5c4d3c] transition"
+          title="清除存檔並從頭開始"
+        >
+          重來
+        </button>
       </header>
 
       {/* 上方視覺區：古籍線索欄 */}
@@ -883,8 +951,8 @@ export default function App() {
                     <div
                       key={item.id}
                       className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${owned
-                          ? "bg-[#e8f0e4] border-[#8aa37c]"
-                          : "bg-[#f8f1e1] border-[#d4c3a3]"
+                        ? "bg-[#e8f0e4] border-[#8aa37c]"
+                        : "bg-[#f8f1e1] border-[#d4c3a3]"
                         }`}
                     >
                       <div className="space-y-0.5">
@@ -904,10 +972,10 @@ export default function App() {
                         disabled={owned || !canAfford}
                         onClick={() => buyUpgrade(item)}
                         className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition ${owned
-                            ? "bg-[#6b8a5b] text-white cursor-default"
-                            : canAfford
-                              ? "bg-[#b9382c] hover:bg-[#962c22] text-white"
-                              : "bg-[#d4c3a3] text-[#6b5a45] cursor-not-allowed"
+                          ? "bg-[#6b8a5b] text-white cursor-default"
+                          : canAfford
+                            ? "bg-[#b9382c] hover:bg-[#962c22] text-white"
+                            : "bg-[#d4c3a3] text-[#6b5a45] cursor-not-allowed"
                           }`}
                       >
                         {owned ? "已購置" : `${item.cost} 銅錢`}
