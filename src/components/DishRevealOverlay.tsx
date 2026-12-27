@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 
 interface DishRevealOverlayProps {
   title: string;
+  image: string;
   book: string;
   onFinish: () => void;
 }
@@ -15,6 +16,7 @@ const STEAM_PARTICLES = [
 
 export default function DishRevealOverlay({
   title,
+  image,
   book,
   onFinish
 }: DishRevealOverlayProps) {
@@ -45,7 +47,7 @@ export default function DishRevealOverlay({
         className="relative paper-card max-w-sm w-full p-8 rounded-2xl text-center space-y-5 border-2 border-[#d4a64a] shadow-2xl overflow-hidden"
       >
         {/* 熱氣上升粒子 */}
-        <div className="relative h-24 flex items-end justify-center">
+        <div className="relative h-52 flex items-end justify-center">
           {STEAM_PARTICLES.map((p, idx) => (
             <motion.div
               key={idx}
@@ -62,9 +64,12 @@ export default function DishRevealOverlay({
             />
           ))}
 
-          {/* 美食圓盤佔位 */}
-          <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#f8e1a6] to-[#d99b38] border-4 border-[#fff6e0] shadow-lg flex items-center justify-center text-3xl font-bold text-[#6e2212]">
-            佳餚
+          <div className="relative z-10 w-40 h-40 rounded-full bg-gradient-to-br from-[#fffdf7] to-[#f8e1a6] border-4 border-[#fff6e0] shadow-lg flex items-center justify-center">
+            <img
+              src={image}
+              alt={title}
+              className="w-36 h-36 object-contain drop-shadow-xl"
+            />
           </div>
         </div>
 

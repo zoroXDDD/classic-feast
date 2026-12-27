@@ -1,3 +1,9 @@
+import beggarsChickenImage from "../assets/dishes/beggars-chicken.png";
+import eggplantFeastImage from "../assets/dishes/eggplant-feast.png";
+import lotusSoupImage from "../assets/dishes/lotus-soup.png";
+import vegetarianNoodlesImage from "../assets/dishes/vegetarian-noodles.png";
+import wudalangCakeImage from "../assets/dishes/wudalang-cake.png";
+
 export interface ClueSegment {
   text: string;
   hint?: string; // 若有值，代表是紅點關鍵字，懸停顯示白話批註
@@ -6,6 +12,7 @@ export interface ClueSegment {
 export interface Recipe {
   id: string;
   title: string;
+  image: string;
   book: string;
   npcName: string;
   npcIntro: string;
@@ -38,6 +45,7 @@ export const CHAPTER_ONE_RECIPES: Recipe[] = [
   {
     id: "wudalang-cake",
     title: "武大郎炊餅",
+    image: wudalangCakeImage,
     book: "水滸傳",
     npcName: "陳瞎子（說書人）",
     npcIntro: "小掌櫃，老夫今日口乾舌燥，來份鬆軟白胖的炊餅吧！",
@@ -69,6 +77,7 @@ export const CHAPTER_ONE_RECIPES: Recipe[] = [
   {
     id: "beggars-chicken",
     title: "叫化雞",
+    image: beggarsChickenImage,
     book: "射鵰英雄傳",
     npcName: "酒葫蘆（老乞丐）",
     npcIntro: "好小子！隔著兩條街都聞到你這兒的焦泥荷葉香，快上雞！",
@@ -103,6 +112,7 @@ export const CHAPTER_ONE_RECIPES: Recipe[] = [
   {
     id: "vegetarian-noodles",
     title: "靈台素齋麵",
+    image: vegetarianNoodlesImage,
     book: "西遊記",
     npcName: "過路行僧",
     npcIntro: "阿彌陀佛，貧僧西行化緣至此，不知施主能否做一碗清淨素麵？",
@@ -136,6 +146,7 @@ export const CHAPTER_ONE_RECIPES: Recipe[] = [
   {
     id: "lotus-soup",
     title: "荷葉湯（蓮葉羹）",
+    image: lotusSoupImage,
     book: "紅樓夢",
     npcName: "柳清風（挑嘴文人）",
     npcIntro: "聽聞小店敢做府邸精細菜？若不是用模子壓得玲瓏剔透，我可不動筷。",
@@ -164,6 +175,7 @@ export const CHAPTER_ONE_RECIPES: Recipe[] = [
   {
     id: "eggplant-feast",
     title: "茄鯗",
+    image: eggplantFeastImage,
     book: "紅樓夢",
     npcName: "劉姥姥",
     npcIntro: "哎喲喂！老身聽說這兒有一碟茄子居然要配十隻雞？快端上來開開眼！",

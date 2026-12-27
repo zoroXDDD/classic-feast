@@ -76,7 +76,7 @@ export default function App() {
   useEffect(() => {
     const audio = new Audio(`${import.meta.env.BASE_URL}audio/bgm.mp3`)
     audio.loop = true;    // 無限循環
-    audio.volume = 0.15;  // 背景音樂音量設低一點，才不會蓋過蓋章音效
+    audio.volume = 0.05;  // 背景音樂音量設低一點，才不會蓋過蓋章音效
     bgmRef.current = audio;
     return () => {
       audio.pause();
@@ -442,7 +442,7 @@ export default function App() {
           )}
           」
           <div className="text-xs text-[#8a7962] mt-2">
-            （提示：將滑鼠移至紅線字詞上可看白話批註；本菜色需 {recipe.requiredIngredients.length} 種食材）
+            （本菜色需 {recipe.requiredIngredients.length} 種食材）
           </div>
         </div>
 
@@ -711,6 +711,7 @@ export default function App() {
         {showReveal && (
           <DishRevealOverlay
             title={recipe.title}
+            image={recipe.image}
             book={recipe.book}
             onFinish={() => {
               setShowReveal(false);
