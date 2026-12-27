@@ -14,6 +14,7 @@ import {
 } from "./data/recipes";
 import { SHOP_UPGRADES, getShopRank, type ShopUpgrade } from "./data/upgrades";
 import { INTRO_SLIDES } from "./data/intro";
+import { DARK_DISHES, detectDarkDish } from "./data/compendium";
 import {
   playClickSound,
   playStampSound,
@@ -32,6 +33,8 @@ interface SaveData {
   fame: number;
   ownedUpgrades: string[];
   phase: "intro" | "cooking" | "story" | "clear";
+  unlockedRecipes: string[];   // 已還原的正統名菜 title
+  unlockedDarkDishes: string[]; // 已收集的黑暗料理 id
 }
 
 function loadSave(): Partial<SaveData> {
@@ -74,6 +77,14 @@ export default function App() {
   const [coins, setCoins] = useState<number>(saved.coins ?? 100);
   const [fame, setFame] = useState<number>(saved.fame ?? 0);
   const [ownedUpgrades, setOwnedUpgrades] = useState<string[]>(saved.ownedUpgrades ?? []);
+  const [unlockedRecipes, setUnlockedRecipes] = useState<string[]>(
+    saved.unlockedRecipes ?? []
+  );
+  const [unlockedDarkDishes, setUnlockedDarkDishes] = useState<string[]>(
+    saved.unlockedDarkDishes ?? []
+  );
+  const [showCompendium, setShowCompendium] = useState(false);
+  const [compendiumTab, setCompendiumTab] = useState<"good" | "dark">("good");
   const [phase, setPhase] = useState<"intro" | "cooking" | "story" | "clear">(
     // 如果存檔停在說書畫面，重開時回到該關的做菜畫面，避免缺乏作答狀態
     saved.phase === "story" ? "cooking" : (saved.phase ?? "intro")
@@ -123,11 +134,11 @@ export default function App() {
 
   // 當遊戲狀態變更時自動存檔
   useEffect(() => {
-    const data: SaveData = { recipeIndex, coins, fame, ownedUpgrades, phase };
+    const data: SaveData = { recipeIndex, coins, fame, ownedUpgrades, phase, unlockedRecipes, unlockedDarkDishes };
     console.log("正在存檔:", data); // 測試用，確認每次操作都有印出來
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
-    } catch(err) {
+    } catch (err) {
       // 忽略無痕模式或空間已滿的寫入錯誤
       console.error("存檔失敗:", err);
     }
@@ -154,6 +165,9 @@ export default function App() {
     setHintRevealed(null);
     setIntroStep(0);
     setPhase("intro");
+    setUnlockedRecipes([]);
+    setUnlockedDarkDishes([]);
+    setFailLog([]);
   };
 
   //狀態變更時自動捲動回頁面最上方
@@ -258,6 +272,11 @@ export default function App() {
     if (isPerfect) {
       feedback = "色香味俱全！考究度 100% 完美復刻！";
       playSfx(playSuccessSound);
+      setShowReveal(true); // 觸發全螢幕出鍋特效
+      // ✨ 新增 1：收錄「正統名菜」圖鑑
+      setUnlockedRecipes((prev) =>
+        prev.includes(recipe.title) ? prev : [...prev, recipe.title]
+      );
     } else {
       playSfx(playStampSound);
       setShakeKey((k) => k + 1); // 觸發面板微晃動
@@ -273,7 +292,28 @@ export default function App() {
       } else {
         feedback = "食材都對了！但刀工或火候還差一點火候。";
       }
-      setFailLog((prev) => [`${recipe.title}（${selectedPrep}＋${selectedCook}）：${feedback}`, ...prev.slice(0, 4)]);
+
+      // ✨ 新增 2：判斷翻車原因並收錄「黑暗料理」圖鑑
+      const wrongCount = selectedIngredients.filter(
+        (ing) => !recipe.requiredIngredients.includes(ing)
+      ).length;
+
+      const darkDish = detectDarkDish(
+        prepStamp,
+        cookStamp,
+        wrongCount,
+        unlockedDarkDishes.length === 0
+      );
+
+      setUnlockedDarkDishes((prev) =>
+        prev.includes(darkDish.id) ? prev : [...prev, darkDish.id]
+      );
+
+      // 原本寫入「廚藝翻車錄」的地方（順便把解鎖的黑暗料理名稱記進去，更有感！）
+      setFailLog((prev) => [
+        `【${recipe.title}】翻車出爐「${darkDish.icon} ${darkDish.name}」：${darkDish.desc}`,
+        ...prev.slice(0, 4),
+      ]);
     }
 
     setEvaluation({
@@ -284,10 +324,6 @@ export default function App() {
       isPerfect,
       attemptId: Date.now()
     });
-
-    if (isPerfect) {
-      setShowReveal(true); // 觸發全螢幕出鍋特效
-    }
   };
 
   const handleKeepCorrectAndRetry = () => {
@@ -480,6 +516,16 @@ export default function App() {
           className="px-3 py-1.5 text-xs rounded-lg bg-[#8c2d19] text-white hover:bg-[#6e2212] transition"
         >
           食肆升級 ({ownedUpgrades.length}/{SHOP_UPGRADES.length})
+        </button>
+        <button
+          onClick={() => {
+            playSfx(playClickSound);
+            setShowCompendium(true);
+          }}
+          className="px-3 py-1.5 text-xs rounded-lg bg-[#2c241b] text-[#f4ebd9] hover:bg-[#473a2c] transition"
+        >
+          📖 百味圖鑑 ({unlockedRecipes.length + unlockedDarkDishes.length}/
+          {CHAPTER_ONE_RECIPES.length + DARK_DISHES.length})
         </button>
         <div>
           <h1 className="text-2xl font-bold text-[#8c2d19]">百味典籍：名著食肆</h1>
@@ -999,6 +1045,107 @@ export default function App() {
               setPhase("story");
             }}
           />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {showCompendium && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#2c241b]/75 backdrop-blur-sm p-4"
+            onClick={() => setShowCompendium(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.92, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.92, y: 20 }}
+              onClick={(e) => e.stopPropagation()}
+              className="paper-card max-w-lg w-full p-6 rounded-2xl space-y-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-[#d4c3a3] pb-3">
+                <h3 className="text-lg font-bold text-[#8c2d19]">📖 百味典籍圖鑑</h3>
+                <button
+                  onClick={() => setShowCompendium(false)}
+                  className="text-sm text-[#6b5a45] hover:text-[#2c241b]"
+                >
+                  關閉 ✕
+                </button>
+              </div>
+
+              {/* 雙分頁切換 */}
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    playSfx(playClickSound);
+                    setCompendiumTab("good");
+                  }}
+                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${compendiumTab === "good"
+                      ? "bg-[#8c2d19] text-white"
+                      : "bg-[#e6d5b8] text-[#5c4d3c]"
+                    }`}
+                >
+                  正統名菜 ({unlockedRecipes.length}/{CHAPTER_ONE_RECIPES.length})
+                </button>
+                <button
+                  onClick={() => {
+                    playSfx(playClickSound);
+                    setCompendiumTab("dark");
+                  }}
+                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${compendiumTab === "dark"
+                      ? "bg-[#2c241b] text-[#f4ebd9]"
+                      : "bg-[#e6d5b8] text-[#5c4d3c]"
+                    }`}
+                >
+                  黑暗料理 ({unlockedDarkDishes.length}/{DARK_DISHES.length})
+                </button>
+              </div>
+
+              {/* 內容列表 */}
+              <div className="space-y-2.5 max-h-[55vh] overflow-y-auto pr-1">
+                {compendiumTab === "good"
+                  ? CHAPTER_ONE_RECIPES.map((r) => {
+                    const unlocked = unlockedRecipes.includes(r.title);
+                    return (
+                      <div
+                        key={r.title}
+                        className={`p-3 rounded-xl border ${unlocked
+                            ? "bg-[#f8f1e1] border-[#d4a64a]"
+                            : "bg-[#ebe4d6] border-[#d4c3a3] opacity-70"
+                          }`}
+                      >
+                        <div className="font-bold text-sm text-[#8c2d19]">
+                          {unlocked ? `✨ ${r.title}` : "？？？"}
+                        </div>
+                        <p className="text-xs text-[#6b5a45] mt-1">
+                          {unlocked ? `出處：《${r.book}》` : "尚未還原此道經典名菜"}
+                        </p>
+                      </div>
+                    );
+                  })
+                  : DARK_DISHES.map((d) => {
+                    const unlocked = unlockedDarkDishes.includes(d.id);
+                    return (
+                      <div
+                        key={d.id}
+                        className={`p-3 rounded-xl border ${unlocked
+                            ? "bg-[#efe6df] border-[#7a5a52]"
+                            : "bg-[#ebe4d6] border-[#d4c3a3] opacity-70"
+                          }`}
+                      >
+                        <div className="font-bold text-sm flex items-center gap-1.5 text-[#2c241b]">
+                          <span>{unlocked ? d.icon : "❔"}</span>
+                          <span>{unlocked ? d.name : "未解鎖黑暗料理"}</span>
+                        </div>
+                        <p className="text-xs text-[#6b5a45] mt-1">
+                          {unlocked ? d.desc : `解鎖提示：${d.triggerHint}`}
+                        </p>
+                      </div>
+                    );
+                  })}
+              </div>
+            </motion.div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>
